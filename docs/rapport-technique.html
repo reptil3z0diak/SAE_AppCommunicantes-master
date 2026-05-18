@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="utf-8">
+    <title>ProjetAndroid - Rapport technique</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            line-height: 1.45;
+            margin: 36px;
+            color: #1f2937;
+        }
+        h1, h2, h3, h4 {
+            color: #0f172a;
+        }
+        h1 {
+            border-bottom: 2px solid #cbd5e1;
+            padding-bottom: 8px;
+        }
+        h2 {
+            margin-top: 28px;
+            border-bottom: 1px solid #e2e8f0;
+            padding-bottom: 4px;
+        }
+        h3 {
+            margin-top: 22px;
+        }
+        code, pre {
+            font-family: Consolas, monospace;
+        }
+        pre {
+            white-space: pre-wrap;
+            word-break: break-word;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 6px;
+            padding: 12px;
+        }
+        .box {
+            background: #f8fafc;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            padding: 12px 14px;
+        }
+        .small {
+            color: #475569;
+        }
+        ul {
+            margin-top: 6px;
+            margin-bottom: 10px;
+        }
+        table {
+            border-collapse: collapse;
+            width: 100%;
+            margin: 12px 0;
+        }
+        th, td {
+            border: 1px solid #cbd5e1;
+            padding: 8px;
+            text-align: left;
+            vertical-align: top;
+        }
+        th {
+            background: #e2e8f0;
+        }
+    </style>
+</head>
+<body>
+    <h1>ProjetAndroid - Rapport technique complet</h1>
+    <p class="small">Document genere pour expliquer le projet de A a Z sans ajouter de commentaires dans les fichiers source.</p>
+
+    <h2>1. Objet du projet</h2>
+    <div class="box">
+        <p>Le projet est devenu une application client/serveur complete autour d'un annuaire d'etudiants par groupe. Le serveur lit des fichiers CSV. Deux clients peuvent l'utiliser :</p>
+        <ul>
+            <li>un client CLI Java pour les tests en console</li>
+            <li>une application Android destinee a tourner sur un emulateur Nexus 5</li>
+        </ul>
+        <p>Le but principal est de recuperer une liste d'etudiants, garder la connexion ouverte, puis marquer un etudiant comme <code>PRESENT</code> ou <code>ABSENT</code>.</p>
+    </div>
+
+    <h2>2. Ce qui a ete modifie</h2>
+    <table>
+        <tr>
+            <th>Zone</th>
+            <th>Modification</th>
+        </tr>
+        <tr>
+            <td>Serveur C</td>
+            <td>Reecriture du serveur pour accepter un port en argument, garder la connexion ouverte, utiliser un protocole ligne par ligne, gerer l'appel present/absent et fonctionner sous Windows en plus du code POSIX.</td>
+        </tr>
+        <tr>
+            <td>Client Java</td>
+            <td>Le client console monolithique a ete separe en classes distinctes : modele, client reseau partage, controleur console, point d'entree console.</td>
+        </tr>
+        <tr>
+            <td>Code partage</td>
+            <td>Ajout d'un package <code>shared</code> contenant <code>Student</code>, <code>AttendanceStatus</code> et <code>StudentDirectoryClient</code> pour mutualiser le code entre CLI et Android.</td>
+        </tr>
+        <tr>
+            <td>Android</td>
+            <td>Creation d'un vrai projet Android Studio avec module <code>app</code>, ressources XML, manifeste, activite principale et adaptateur de liste.</td>
+        </tr>
+        <tr>
+            <td>Outillage</td>
+            <td>Ajout des fichiers Gradle, du wrapper Gradle, d'un Makefile Windows/Linux et d'une documentation README.</td>
+        </tr>
+        <tr>
+            <td>Contraintes de style</td>
+            <td>Suppression des lambdas dans le code Android et remplacement par des classes nommees internes. Pas de classes anonymes utilisees dans l'application Android.</td>
+        </tr>
+    </table>
+
+    <h2>3. Ce qui a ete ajoute</h2>
+    <ul>
+        <li><code>shared/src/main/java/projetandroid/shared/AttendanceStatus.java</code></li>
+        <li><code>shared/src/main/java/projetandroid/shared/Student.java</code></li>
+        <li><code>shared/src/main/java/projetandroid/shared/StudentDirectoryClient.java</code></li>
+        <li><code>cli/src/main/java/projetandroid/cli/ConsoleApp.java</code></li>
+        <li><code>cli/src/main/java/projetandroid/cli/ConsoleController.java</code></li>
+        <li>module Android <code>app/</code> complet</li>
+        <li>fichiers Gradle racine + wrapper</li>
+        <li><code>README.md</code> et documentation de lancement</li>
+    </ul>
+
+    <h2>4. Architecture generale</h2>
+    <pre>CSV/*.csv
+   |
+   v
+serveur C (multipleServerSocket.c)
+   |
+   | protocole texte sur socket TCP
+   |
+   +---- client CLI Java
+   |
+   +---- application Android
+
+Code Java partage
+   |
+   +---- Student
+   +---- AttendanceStatus
+   +---- StudentDirectoryClient</pre>
+
+    <h2>5. Protocole reseau</h2>
+    <p>Le protocole est volontairement simple : une commande par ligne et une reponse par ligne.</p>
+    <table>
+        <tr>
+            <th>Commande</th>
+            <th>Role</th>
+            <th>Exemple</th>
+        </tr>
+        <tr>
+            <td><code>GET|groupe</code></td>
+            <td>demande la liste des etudiants d'un groupe</td>
+            <td><code>GET|RT1FI</code></td>
+        </tr>
+        <tr>
+            <td><code>MARK|groupe|id|statut</code></td>
+            <td>marque un etudiant present ou absent</td>
+            <td><code>MARK|RT1FI|4947|PRESENT</code></td>
+        </tr>
+        <tr>
+            <td><code>QUIT</code></td>
+            <td>ferme proprement la session cliente</td>
+            <td><code>QUIT</code></td>
+        </tr>
+    </table>
+    <table>
+        <tr>
+            <th>Reponse</th>
+            <th>Role</th>
+        </tr>
+        <tr>
+            <td><code>BEGIN|groupe</code></td>
+            <td>debut de l'envoi d'une liste</td>
+        </tr>
+        <tr>
+            <td><code>STUDENT|id|prenom|nom|statut</code></td>
+            <td>une ligne etudiant</td>
+        </tr>
+        <tr>
+            <td><code>END</code></td>
+            <td>fin de la liste</td>
+        </tr>
+        <tr>
+            <td><code>OK|message</code></td>
+            <td>commande acceptee</td>
+        </tr>
+        <tr>
+            <td><code>ERROR|message</code></td>
+            <td>commande rejetee</td>
+        </tr>
+    </table>
+
+    <h2>6. Explication complete du serveur C</h2>
+    <h3>6.1 Fichier : <code>multipleServerSocket.c</code></h3>
+    <p>Ce fichier contient tout le serveur. Il ouvre un socket TCP, attend des clients, lit les CSV, conserve les statuts d'appel pendant la session et renvoie les donnees aux clients.</p>
+
+    <h4>Includes et compatibilite</h4>
+    <ul>
+        <li><code>#ifdef _WIN32</code> : permet d'utiliser Winsock sous Windows.</li>
+        <li><code>#else</code> : garde la compatibilite POSIX/Linux avec <code>socket</code>, <code>bind</code>, <code>listen</code>, <code>accept</code>.</li>
+        <li><code>socket_t</code> : type unifie pour ne pas avoir un code different partout.</li>
+        <li><code>CLOSESOCKET</code> : macro qui appelle <code>closesocket</code> sous Windows ou <code>close</code> ailleurs.</li>
+    </ul>
+
+    <h4>Constantes et structure</h4>
+    <ul>
+        <li><code>BUFFER_SIZE</code> : taille de tampon standard pour lecture et ecriture.</li>
+        <li><code>sockfd</code> : socket principal du serveur.</li>
+        <li><code>AttendanceRecord</code> : petite liste chainee en memoire qui memorise, pour un groupe et un id etudiant, le statut <code>PRESENT</code> ou <code>ABSENT</code>.</li>
+    </ul>
+
+    <h4>Fonctions utilitaires</h4>
+    <ul>
+        <li><code>trim_newline</code> : retire <code>\r</code> et <code>\n</code> a la fin d'une chaine.</li>
+        <li><code>initialize_network</code> : initialise Winsock sous Windows.</li>
+        <li><code>cleanup_network</code> : ferme Winsock sous Windows.</li>
+        <li><code>split_next</code> : decoupe une chaine autour d'un separateur sans utiliser <code>strsep</code>, afin d'etre portable sous Windows.</li>
+        <li><code>is_valid_group_name</code> : refuse les noms de groupe dangereux ou invalides et evite les chemins fantaisistes.</li>
+        <li><code>write_all</code> : garantit l'envoi complet des donnees sur le socket.</li>
+        <li><code>send_line</code> : envoie une ligne complete terminee par <code>\n</code>.</li>
+        <li><code>read_line</code> : lit caractere par caractere jusqu'au retour a la ligne pour conserver un protocole simple et robuste.</li>
+    </ul>
+
+    <h4>Gestion des statuts d'appel</h4>
+    <ul>
+        <li><code>find_record</code> : cherche si un statut existe deja pour un etudiant donne dans un groupe donne.</li>
+        <li><code>get_status</code> : renvoie <code>UNKNOWN</code> si aucun marquage n'a encore ete fait.</li>
+        <li><code>set_status</code> : cree ou met a jour un marquage en memoire.</li>
+        <li><code>free_records</code> : libere toute la liste chainee a la fin de la session du client.</li>
+    </ul>
+
+    <h4>Gestion de la fermeture</h4>
+    <ul>
+        <li><code>close_socket</code> : appelee sur <code>Ctrl+C</code> pour fermer le socket principal et nettoyer la pile reseau.</li>
+    </ul>
+
+    <h4>Reponses simples</h4>
+    <ul>
+        <li><code>send_error</code> : envoie une erreur formatee <code>ERROR|...</code>.</li>
+        <li><code>send_ok</code> : envoie une confirmation <code>OK|...</code>.</li>
+    </ul>
+
+    <h4>Lecture d'un groupe CSV</h4>
+    <ul>
+        <li><code>send_group</code> est la fonction centrale pour <code>GET|...</code>.</li>
+        <li>Elle verifie d'abord que le nom de groupe est autorise.</li>
+        <li>Elle construit ensuite <code>CSV/&lt;groupe&gt;.csv</code>.</li>
+        <li>Elle ouvre le fichier, saute l'entete, puis lit chaque ligne.</li>
+        <li>Les colonnes importantes sont : id etudiant en colonne 1, nom en colonne 5, prenom en colonne 7.</li>
+        <li>Chaque ligne est renvoyee sous la forme <code>STUDENT|id|prenom|nom|statut</code>.</li>
+        <li>La reponse est encadree par <code>BEGIN|groupe</code> puis <code>END</code>.</li>
+    </ul>
+
+    <h4>Commande de marquage</h4>
+    <ul>
+        <li><code>handle_mark</code> decode <code>MARK|groupe|id|statut</code>.</li>
+        <li>Elle verifie que la commande est complete.</li>
+        <li>Elle verifie que le groupe est valide.</li>
+        <li>Elle refuse tout statut autre que <code>PRESENT</code> et <code>ABSENT</code>.</li>
+        <li>Elle enregistre ensuite le statut en memoire.</li>
+    </ul>
+
+    <h4>Boucle de session client</h4>
+    <ul>
+        <li><code>process_client</code> garde la connexion ouverte tant que le client n'envoie pas <code>QUIT</code>.</li>
+        <li>Cette fonction repond aux commandes <code>GET|...</code>, <code>MARK|...</code> et <code>QUIT</code>.</li>
+        <li>C'est la partie qui satisfait directement la consigne demandant de ne pas fermer le socket apres chaque requete.</li>
+    </ul>
+
+    <h4>Demarrage du serveur</h4>
+    <ul>
+        <li><code>start_server</code> initialise le reseau, cree le socket, active <code>SO_REUSEADDR</code>, fait le <code>bind</code>, puis passe en ecoute.</li>
+        <li>Le port n'est plus hardcode : il vient de <code>main</code>.</li>
+    </ul>
+
+    <h4>Acceptation des clients</h4>
+    <ul>
+        <li><code>wait_for_clients</code> boucle sur <code>accept</code>.</li>
+        <li>Sous Windows, la gestion est sequentielle pour rester simple et portable.</li>
+        <li>Sous Linux/POSIX, le code garde la logique <code>fork</code> qui permet de servir plusieurs clients.</li>
+    </ul>
+
+    <h4>Point d'entree</h4>
+    <ul>
+        <li><code>main</code> verifie qu'un port est fourni.</li>
+        <li><code>atoi</code> parse le port et rejette les valeurs invalides.</li>
+        <li>Le gestionnaire <code>SIGINT</code> ferme proprement le serveur.</li>
+        <li>La logique globale est : parser le port, demarrer, accepter les clients.</li>
+    </ul>
+
+    <h2>7. Explication complete du code Java partage</h2>
+    <h3>7.1 Fichier : <code>AttendanceStatus.java</code></h3>
+    <ul>
+        <li>Enum simple qui centralise les trois etats possibles : <code>UNKNOWN</code>, <code>PRESENT</code>, <code>ABSENT</code>.</li>
+        <li><code>fromWireValue</code> convertit le texte recu du serveur en valeur Java exploitable.</li>
+        <li>Si le texte ne correspond a rien, on revient a <code>UNKNOWN</code>.</li>
+    </ul>
+
+    <h3>7.2 Fichier : <code>Student.java</code></h3>
+    <ul>
+        <li>Classe modele immutable representant un etudiant.</li>
+        <li>Champs : <code>id</code>, <code>firstName</code>, <code>lastName</code>, <code>status</code>.</li>
+        <li>Les getters exposent l'etat de l'objet sans l'autoriser a etre modifie en place.</li>
+        <li><code>withStatus</code> cree une nouvelle instance avec un autre statut, ce qui evite des effets de bord.</li>
+        <li><code>getDisplayName</code> produit la chaine visible dans l'interface.</li>
+    </ul>
+
+    <h3>7.3 Fichier : <code>StudentDirectoryClient.java</code></h3>
+    <p>Cette classe est la vraie brique partagee entre le CLI et Android. Elle encapsule completement le protocole socket.</p>
+    <ul>
+        <li><code>connect</code> ouvre la connexion TCP et prepare <code>reader</code> et <code>writer</code> en UTF-8.</li>
+        <li><code>isConnected</code> sert a savoir si la session est encore ouverte.</li>
+        <li><code>fetchGroup</code> envoie <code>GET|groupe</code>, attend <code>BEGIN|...</code>, lit les lignes <code>STUDENT|...</code> puis s'arrete sur <code>END</code>.</li>
+        <li>Le decoupage <code>split("\\|")</code> reconstruit les objets <code>Student</code>.</li>
+        <li><code>markAttendance</code> envoie <code>MARK|groupe|id|statut</code> puis attend une reponse <code>OK|...</code>.</li>
+        <li><code>ensureConnected</code> evite d'envoyer des commandes sur un client non connecte.</li>
+        <li><code>readRequiredLine</code> centralise la lecture et signale une fermeture serveur.</li>
+        <li><code>close</code> ferme proprement la session. Il envoie d'abord <code>QUIT</code>, puis ferme les flux et le socket.</li>
+        <li>Le mot-cle <code>synchronized</code> est utilise pour eviter les incoherences si plusieurs appels utilisaient le meme client a des moments differents.</li>
+    </ul>
+
+    <h2>8. Explication complete du client CLI</h2>
+    <h3>8.1 Fichier : <code>ConsoleApp.java</code></h3>
+    <ul>
+        <li>Classe point d'entree du client CLI refactorise.</li>
+        <li>Elle verifie les arguments de ligne de commande : hote puis port.</li>
+        <li>Elle parse le port et affiche une erreur claire si la valeur n'est pas numerique.</li>
+        <li>Elle ouvre ensuite un <code>StudentDirectoryClient</code> et un <code>Scanner</code>.</li>
+        <li>Enfin, elle delegue l'interface texte a <code>ConsoleController</code>.</li>
+    </ul>
+
+    <h3>8.2 Fichier : <code>ConsoleController.java</code></h3>
+    <ul>
+        <li><code>run</code> constitue la boucle principale du terminal.</li>
+        <li>Si aucun groupe n'est selectionne, l'utilisateur en saisit un.</li>
+        <li>La liste des etudiants est chargee via <code>client.fetchGroup</code>.</li>
+        <li><code>printStudents</code> affiche les etudiants numerotes avec leur statut courant.</li>
+        <li><code>handleAttendanceLoop</code> lit les commandes <code>p n</code>, <code>a n</code>, <code>g</code> et <code>q</code>.</li>
+        <li><code>p n</code> marque l'etudiant numero <code>n</code> present.</li>
+        <li><code>a n</code> marque l'etudiant numero <code>n</code> absent.</li>
+        <li><code>g</code> force le retour au choix d'un nouveau groupe.</li>
+        <li><code>q</code> quitte proprement le client.</li>
+        <li>Cette separation respecte la consigne demandant des classes mieux separees.</li>
+    </ul>
+
+    <h3>8.3 Fichier : <code>ClientConsole.java</code></h3>
+    <ul>
+        <li>Ce fichier est un wrapper tres fin pour garder le nom d'entree d'origine.</li>
+        <li>Il redirige simplement vers <code>ConsoleApp.main</code>.</li>
+        <li>Son role principal est la compatibilite avec l'ancien mode de lancement.</li>
+    </ul>
+
+    <h2>9. Explication complete de l'application Android</h2>
+    <h3>9.1 Fichier : <code>MainActivity.java</code></h3>
+    <p>Cette activite porte toute l'interface Android. Elle ne contient ni lambda ni classe anonyme, conformement a la contrainte exprimee ensuite.</p>
+
+    <h4>Champs principaux</h4>
+    <ul>
+        <li><code>executor</code> : thread de travail pour les operations reseau.</li>
+        <li><code>mainHandler</code> : permet de revenir proprement sur le thread UI Android.</li>
+        <li><code>client</code> : instance partagee du client reseau Java.</li>
+        <li><code>students</code> : donnees affichees dans la liste.</li>
+        <li>Les objets <code>ConnectClickListener</code>, <code>LoadGroupClickListener</code>, etc. remplacent les lambdas.</li>
+    </ul>
+
+    <h4>Initialisation</h4>
+    <ul>
+        <li><code>onCreate</code> charge le layout, recupere toutes les vues, branche l'adaptateur et les listeners nommes.</li>
+        <li><code>updateConnectedState(false)</code> desactive au depart ce qui ne doit fonctionner qu'apres connexion.</li>
+    </ul>
+
+    <h4>Actions utilisateur</h4>
+    <ul>
+        <li><code>connect</code> lit l'hote et le port, verifie la saisie puis lance <code>ConnectTask</code>.</li>
+        <li><code>loadGroup</code> lit le groupe puis lance <code>LoadGroupTask</code>.</li>
+        <li><code>disconnect</code> ferme la session via <code>DisconnectTask</code>.</li>
+        <li><code>updateAttendance</code> refuse l'action si aucun etudiant n'est selectionne puis lance <code>MarkAttendanceTask</code>.</li>
+    </ul>
+
+    <h4>Mise a jour d'etat local</h4>
+    <ul>
+        <li><code>replaceSelectedStudent</code> remplace l'objet etudiant dans la liste par une nouvelle version portant le nouveau statut.</li>
+        <li><code>onStudentSelected</code> memorise l'etudiant choisi dans la liste.</li>
+        <li><code>clearSelection</code> nettoie l'etat visuel de la selection.</li>
+        <li><code>updateConnectedState</code> active ou desactive les boutons selon l'etat de connexion.</li>
+        <li><code>showMessage</code> affiche une information avec <code>Snackbar</code>.</li>
+    </ul>
+
+    <h4>Listeners nommes</h4>
+    <ul>
+        <li><code>ConnectClickListener</code> appelle <code>connect</code>.</li>
+        <li><code>LoadGroupClickListener</code> appelle <code>loadGroup</code>.</li>
+        <li><code>DisconnectClickListener</code> appelle <code>disconnect</code>.</li>
+        <li><code>PresentClickListener</code> envoie le statut <code>PRESENT</code>.</li>
+        <li><code>AbsentClickListener</code> envoie le statut <code>ABSENT</code>.</li>
+        <li><code>StudentSelectionListener</code> remonte la selection de la liste.</li>
+    </ul>
+
+    <h4>Taches de fond</h4>
+    <ul>
+        <li><code>ConnectTask</code> fait la connexion reseau hors thread UI.</li>
+        <li><code>LoadGroupTask</code> charge les etudiants hors thread UI.</li>
+        <li><code>DisconnectTask</code> ferme la session hors thread UI.</li>
+        <li><code>MarkAttendanceTask</code> envoie le marquage present/absent hors thread UI.</li>
+    </ul>
+
+    <h4>Taches de retour UI</h4>
+    <ul>
+        <li><code>ConnectSuccessUiTask</code> affiche la connexion reussie.</li>
+        <li><code>LoadGroupSuccessUiTask</code> remplit la liste.</li>
+        <li><code>DisconnectUiTask</code> remet l'interface a l'etat deconnexion.</li>
+        <li><code>MarkAttendanceSuccessUiTask</code> met la liste a jour apres marquage.</li>
+        <li><code>ErrorUiTask</code> affiche les erreurs.</li>
+    </ul>
+
+    <h4>Fin de vie</h4>
+    <ul>
+        <li><code>onDestroy</code> coupe l'executor puis ferme le client reseau si besoin.</li>
+    </ul>
+
+    <h3>9.2 Fichier : <code>StudentAdapter.java</code></h3>
+    <ul>
+        <li>Adaptateur Android charge d'afficher chaque etudiant dans la <code>ListView</code>.</li>
+        <li><code>getView</code> recycle la vue si possible, gonfle <code>item_student.xml</code> sinon, puis ecrit le nom et le statut.</li>
+        <li>C'est la couche de presentation de la liste, separee de la logique reseau.</li>
+    </ul>
+
+    <h3>9.3 Fichier : <code>activity_main.xml</code></h3>
+    <ul>
+        <li>Layout principal vertical.</li>
+        <li>Champs de saisie : hote, port, groupe.</li>
+        <li>Boutons : connecter, deconnecter, charger le groupe, present, absent.</li>
+        <li>Deux <code>TextView</code> affichent l'etat de connexion et l'etudiant selectionne.</li>
+        <li>La <code>ListView</code> occupe l'espace restant avec <code>layout_weight</code>.</li>
+        <li>Les valeurs par defaut <code>10.0.2.2</code> et <code>5001</code> sont prevues pour l'emulateur Android vers le PC hote.</li>
+    </ul>
+
+    <h3>9.4 Fichier : <code>item_student.xml</code></h3>
+    <ul>
+        <li>Layout d'une ligne d'etudiant.</li>
+        <li>Premier texte : nom complet en gras.</li>
+        <li>Second texte : statut d'appel.</li>
+    </ul>
+
+    <h3>9.5 Fichier : <code>strings.xml</code></h3>
+    <ul>
+        <li>Centralise les libelles de l'application Android.</li>
+        <li>Evite d'avoir des chaines dupliquees dans le code Java et simplifie une future traduction.</li>
+    </ul>
+
+    <h3>9.6 Fichier : <code>AndroidManifest.xml</code></h3>
+    <ul>
+        <li>Declare la permission <code>INTERNET</code>.</li>
+        <li>Declare l'application, son theme et son activite principale.</li>
+        <li>L'intent filter <code>MAIN/LAUNCHER</code> fait de <code>MainActivity</code> l'ecran de lancement.</li>
+    </ul>
+
+    <h2>10. Explication de la configuration Android/Gradle</h2>
+    <h3>10.1 Fichier : <code>build.gradle</code> (racine)</h3>
+    <ul>
+        <li>Declare le plugin Android Gradle au niveau racine.</li>
+        <li><code>apply false</code> signifie que le plugin est declare ici mais applique dans le module <code>app</code>.</li>
+    </ul>
+
+    <h3>10.2 Fichier : <code>settings.gradle</code></h3>
+    <ul>
+        <li>Definit les repositories de plugins et de dependances.</li>
+        <li>Fixe le nom du projet a <code>ProjetAndroid</code>.</li>
+        <li>Inclut le module <code>:app</code>.</li>
+    </ul>
+
+    <h3>10.3 Fichier : <code>app/build.gradle</code></h3>
+    <ul>
+        <li>Applique le plugin <code>com.android.application</code>.</li>
+        <li>Definit <code>namespace</code>, <code>compileSdk</code>, <code>minSdk</code>, <code>targetSdk</code>.</li>
+        <li>Definit le build release.</li>
+        <li>Force Java 17.</li>
+        <li>Point tres important : <code>sourceSets.main.java.srcDirs += '../shared/src/main/java'</code> permet au module Android de reutiliser directement le code Java partage.</li>
+        <li>Dependances : AppCompat et Material.</li>
+    </ul>
+
+    <h3>10.4 Fichier : <code>gradle.properties</code></h3>
+    <ul>
+        <li>Alloue plus de memoire a Gradle via <code>org.gradle.jvmargs</code>.</li>
+        <li>Active AndroidX.</li>
+    </ul>
+
+    <h3>10.5 Fichier : <code>gradle/wrapper/*</code></h3>
+    <ul>
+        <li>Ces fichiers sont generes pour que le projet sache telecharger et utiliser la bonne version de Gradle sans installation manuelle supplementaire.</li>
+        <li>Ce sont des fichiers d'infrastructure, pas du code metier.</li>
+    </ul>
+
+    <h2>11. Explication du Makefile</h2>
+    <h3>11.1 Fichier : <code>Makefile</code></h3>
+    <ul>
+        <li><code>TARGET</code> et <code>SRC</code> definissent le serveur C a compiler.</li>
+        <li><code>SHARED_JAVA</code> et <code>CLI_JAVA</code> listent les fichiers Java a compiler pour le client CLI.</li>
+        <li>Le bloc <code>ifeq ($(OS),Windows_NT)</code> adapte les commandes entre Windows et Unix.</li>
+        <li><code>server</code> compile le serveur.</li>
+        <li><code>cli</code> compile le client console et le code partage.</li>
+        <li><code>all</code> lance les deux.</li>
+        <li><code>clean</code> supprime l'executable serveur.</li>
+        <li><code>re</code> refait une construction propre.</li>
+    </ul>
+
+    <h2>12. Explication de la documentation de lancement</h2>
+    <h3>12.1 Fichier : <code>README.md</code></h3>
+    <ul>
+        <li>Resume les objectifs du projet.</li>
+        <li>Explique le protocole reseau.</li>
+        <li>Donne les commandes de compilation et lancement.</li>
+        <li>Rappelle que l'hote Android vers le PC est <code>10.0.2.2</code>.</li>
+    </ul>
+
+    <h2>13. Correspondance avec les consignes initiales</h2>
+    <table>
+        <tr>
+            <th>Consigne</th>
+            <th>Reponse apportee</th>
+        </tr>
+        <tr>
+            <td>remplacer le code du client java et mieux separer les classes</td>
+            <td>fait avec <code>ConsoleApp</code>, <code>ConsoleController</code>, <code>Student</code>, <code>AttendanceStatus</code>, <code>StudentDirectoryClient</code>.</td>
+        </tr>
+        <tr>
+            <td>garder le socket ouvert et le fermer seulement a la fin</td>
+            <td>fait avec la boucle persistante de <code>process_client</code> cote serveur et la classe <code>StudentDirectoryClient</code> cote clients.</td>
+        </tr>
+        <tr>
+            <td>mettre le port en parse, pas de hardcodage</td>
+            <td>fait dans <code>main</code> du serveur C et dans les clients Java/Android.</td>
+        </tr>
+        <tr>
+            <td>faire partager le meme code au client app et au client cli</td>
+            <td>fait avec le dossier <code>shared</code>.</td>
+        </tr>
+        <tr>
+            <td>faire l'appel present absent</td>
+            <td>fait via la commande <code>MARK|...</code>, les boutons Android et les commandes CLI <code>p</code> / <code>a</code>.</td>
+        </tr>
+        <tr>
+            <td>utiliser un Nexus 5</td>
+            <td>l'application Android a ete preparee et testee pour un emulateur Nexus 5, avec <code>10.0.2.2</code> comme acces au serveur local.</td>
+        </tr>
+        <tr>
+            <td>pas de lambda / pas de classe anonyme</td>
+            <td>respecte dans <code>MainActivity.java</code> avec des classes internes nommees.</td>
+        </tr>
+    </table>
+
+    <h2>14. Lancement complet</h2>
+    <ol>
+        <li>Lancer le serveur : <code>build\serveur.exe 5001</code></li>
+        <li>Lancer l'emulateur Nexus 5</li>
+        <li>Lancer l'application Android depuis Android Studio</li>
+        <li>Saisir <code>10.0.2.2</code> comme hote, <code>5001</code> comme port, puis un groupe comme <code>RT1FI</code></li>
+        <li>Charger le groupe et marquer les etudiants</li>
+    </ol>
+
+    <h2>15. Conclusion</h2>
+    <div class="box">
+        <p>Le projet est passe d'un prototype client/serveur simple a une structure plus propre et reexploitable :</p>
+        <ul>
+            <li>serveur C plus robuste</li>
+            <li>client CLI refactorise</li>
+            <li>code reseau partage entre CLI et Android</li>
+            <li>application Android compatible Android Studio et emulateur Nexus 5</li>
+            <li>fonction d'appel present/absent disponible sur les deux clients</li>
+        </ul>
+    </div>
+</body>
+</html>

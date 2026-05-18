@@ -1,0 +1,26 @@
+# Android / Gradle
+.gradle/
+build/
+app/build/
+local.properties
+
+# IDE
+.idea/
+
+# Workspace internals
+.codenomad/
+
+# Generated binaries
+*.class
+*.exe
+serveur
+
+# Secrets
+.env
+
+# Downloaded local tooling
+tools/
+
+# OS files
+Thumbs.db
+.DS_Store

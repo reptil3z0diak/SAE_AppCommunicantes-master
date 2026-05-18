@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Projet Android</string>
+    <string name="hint_host">Hote serveur</string>
+    <string name="hint_port">Port serveur</string>
+    <string name="hint_group">Groupe</string>
+    <string name="action_connect">Connecter</string>
+    <string name="action_disconnect">Deconnecter</string>
+    <string name="action_load_group">Charger le groupe</string>
+    <string name="action_open_list">Afficher la liste</string>
+    <string name="action_back">Retour</string>
+    <string name="action_present">Present</string>
+    <string name="action_absent">Absent</string>
+    <string name="result_original">Aucun resultat</string>
+    <string name="status_loading">Chargement...</string>
+    <string name="status_disconnected">Deconnecte</string>
+    <string name="status_connecting">Connexion en cours...</string>
+    <string name="status_connected">Connecte a %1$s:%2$d</string>
+    <string name="status_group_loaded">Groupe %1$s charge (%2$d etudiants)</string>
+    <string name="no_student_selected">Aucun etudiant selectionne</string>
+    <string name="selected_student">Selection : %1$s (%2$s)</string>
+</resources>

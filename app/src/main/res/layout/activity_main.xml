@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:padding="16dp">
+
+    <TextView
+        android:id="@+id/resultTextView"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/result_original" />
+
+    <EditText
+        android:id="@+id/hostInput"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:hint="@string/hint_host"
+        android:inputType="textUri"
+        android:text="10.0.2.2" />
+
+    <EditText
+        android:id="@+id/portInput"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:hint="@string/hint_port"
+        android:inputType="number"
+        android:text="5001" />
+
+    <EditText
+        android:id="@+id/groupInput"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:hint="@string/hint_group"
+        android:inputType="text"
+        android:text="RT1FI" />
+
+    <Button
+        android:id="@+id/gotoListViewID"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:onClick="gotoListView"
+        android:text="@string/action_open_list" />
+
+</LinearLayout>

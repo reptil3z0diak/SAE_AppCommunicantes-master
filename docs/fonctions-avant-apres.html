@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="utf-8">
+    <title>ProjetAndroid - Fonctions modifiees avant apres</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 34px; line-height: 1.45; color: #1f2937; }
+        h1, h2, h3 { color: #0f172a; }
+        h1 { border-bottom: 2px solid #cbd5e1; padding-bottom: 8px; }
+        h2 { margin-top: 28px; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px; }
+        h3 { margin-top: 22px; }
+        table { border-collapse: collapse; width: 100%; margin: 12px 0; }
+        th, td { border: 1px solid #cbd5e1; padding: 8px; vertical-align: top; text-align: left; }
+        th { background: #e2e8f0; }
+        pre { white-space: pre-wrap; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 12px; font-family: Consolas, monospace; }
+        .bloc { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; padding: 12px; }
+        .avant { background: #fff7ed; }
+        .apres { background: #ecfeff; }
+    </style>
+</head>
+<body>
+    <h1>ProjetAndroid - Fonctions modifiees avec avant / apres</h1>
+    <p>Ce document se concentre uniquement sur les fonctions et methodes modifiees pendant la refonte.</p>
+
+    <h2>1. Vue d'ensemble</h2>
+    <table>
+        <tr>
+            <th>Fichier</th>
+            <th>Avant</th>
+            <th>Apres</th>
+        </tr>
+        <tr>
+            <td><code>multipleServerSocket.c</code></td>
+            <td>serveur simple, port fixe, reponse texte basique, lecture CSV, pas de vrai protocole present/absent</td>
+            <td>serveur a port parse, connexion persistante, protocole GET/MARK/QUIT, statuts en memoire, compatibilite Windows</td>
+        </tr>
+        <tr>
+            <td><code>ClientConsole.java</code></td>
+            <td>tout le client console etait dans un seul fichier</td>
+            <td>fichier reduit a un simple point d'entree deleguant au nouveau code separe</td>
+        </tr>
+        <tr>
+            <td><code>StudentDirectoryClient.java</code></td>
+            <td>n'existait pas</td>
+            <td>porte tout le code reseau partage entre CLI et Android</td>
+        </tr>
+        <tr>
+            <td><code>ConsoleController.java</code></td>
+            <td>n'existait pas</td>
+            <td>porte la boucle metier du client CLI</td>
+        </tr>
+        <tr>
+            <td><code>MainActivity.java</code></td>
+            <td>n'existait pas</td>
+            <td>porte l'interface Android et le pilotage de l'appel</td>
+        </tr>
+    </table>
+
+    <h2>2. Serveur C : multipleServerSocket.c</h2>
+
+    <h3>2.1 Fonction principale du traitement client</h3>
+    <div class="bloc avant">
+        <strong>Avant</strong>
+        <pre>void doprocessing(int sock) {
+    while (1) {
+        n = read(sock, buffer, 255);
+        if (n <= 0) return;
+        if (strcmp(buffer, "quit") == 0) return;
+        sprintf(filepath, "CSV/%s.csv", buffer);
+        ...
+        write(sock, "---FIN---\n", 10);
+    }
+}</pre>
+    </div>
+    <div class="bloc apres">
+        <strong>Apres</strong>
+        <pre>static void traiter_client(socket_t sock) {
+    while (1) {
+        int nombre_lu = lire_ligne(sock, tampon, sizeof(tampon));
+        if (nombre_lu < 0) break;
+        if (strcmp(tampon, "QUIT") == 0) { envoyer_ok(sock, "Bye"); break; }
+        if (strncmp(tampon, "GET|", 4) == 0) { envoyer_groupe(sock, tampon + 4, enregistrements); continue; }
+        if (strncmp(tampon, "MARK|", 5) == 0) { traiter_marquage(sock, tampon + 5, &enregistrements); continue; }
+        envoyer_erreur(sock, "Commande inconnue");
+    }
+}</pre>
+    </div>
+    <p><strong>Changement :</strong> la fonction ne traite plus une simple chaine de groupe. Elle comprend maintenant un vrai protocole, garde la connexion ouverte et accepte aussi le marquage d'appel.</p>
+
+    <h3>2.2 Recuperation des donnees d'un groupe</h3>
+    <div class="bloc avant">
+        <strong>Avant</strong>
+        <pre>sprintf(filepath, "CSV/%s.csv", buffer);
+file = fopen(filepath, "r");
+...
+sprintf(response, "- %s %s\n", prenom, nom);
+write(sock, response, strlen(response));</pre>
+    </div>
+    <div class="bloc apres">
+        <strong>Apres</strong>
+        <pre>static void envoyer_groupe(socket_t sock, const char *groupe, EnregistrementPresence *enregistrements) {
+    snprintf(chemin_fichier, sizeof(chemin_fichier), "CSV/%s.csv", groupe);
+    ...
+    snprintf(reponse, sizeof(reponse), "BEGIN|%s", groupe);
+    ...
+    snprintf(reponse, sizeof(reponse), "STUDENT|%s|%s|%s|%s", id_etudiant, prenom, nom, obtenir_statut(...));
+    ...
+    envoyer_ligne(sock, "END");
+}</pre>
+    </div>
+    <p><strong>Changement :</strong> on est passe d'un affichage texte libre a une reponse structuree exploitable a la fois par le client console et Android.</p>
+
+    <h3>2.3 Gestion present / absent</h3>
+    <div class="bloc avant">
+        <strong>Avant</strong>
+        <pre>Aucune fonction de marquage d'appel n'existait.</pre>
+    </div>
+    <div class="bloc apres">
+        <strong>Apres</strong>
+        <pre>static void traiter_marquage(socket_t sock, char *charge_utile, EnregistrementPresence **enregistrements) {
+    char *groupe = decouper_suivant(&charge_utile, "|");
+    char *id_etudiant = decouper_suivant(&charge_utile, "|");
+    char *statut = decouper_suivant(&charge_utile, "|");
+    ...
+    definir_statut(enregistrements, groupe, id_etudiant, statut);
+    envoyer_ok(sock, "Attendance updated");
+}</pre>
+    </div>
+    <p><strong>Changement :</strong> ajout complet de la fonctionnalite d'appel.</p>
+
+    <h3>2.4 Port du serveur</h3>
+    <div class="bloc avant">
+        <strong>Avant</strong>
+        <pre>int main(int argc, char *argv[]) {
+    short portno = 5001;
+    demarrerServeur(portno);
+}</pre>
+    </div>
+    <div class="bloc apres">
+        <strong>Apres</strong>
+        <pre>int main(int argc, char *argv[]) {
+    int port_parse;
+    if (argc != 2) { ... }
+    port_parse = atoi(argv[1]);
+    if (port_parse <= 0 || port_parse > 65535) { ... }
+    demarrer_serveur((short) port_parse);
+}</pre>
+    </div>
+    <p><strong>Changement :</strong> le port n'est plus en dur.</p>
+
+    <h3>2.5 Compatibilite Windows</h3>
+    <div class="bloc avant">
+        <strong>Avant</strong>
+        <pre>#include &lt;sys/socket.h&gt;
+#include &lt;netinet/in.h&gt;
+#include &lt;unistd.h&gt;</pre>
+    </div>
+    <div class="bloc apres">
+        <strong>Apres</strong>
+        <pre>#ifdef _WIN32
+#include &lt;winsock2.h&gt;
+#include &lt;ws2tcpip.h&gt;
+typedef SOCKET socket_t;
+#define CLOSESOCKET closesocket
+#else
+...
+#endif</pre>
+    </div>
+    <p><strong>Changement :</strong> le serveur peut maintenant tourner sur la machine Windows utilisee pour Android Studio.</p>
+
+    <h2>3. Client console Java</h2>
+
+    <h3>3.1 Fichier ClientConsole.java</h3>
+    <div class="bloc avant">
+        <strong>Avant</strong>
+        <pre>public class ClientConsole {
+    public static void main(String[] args) {
+        String hostname = args[0];
+        int port = Integer.parseInt(args[1]);
+        try (Socket socket = new Socket(hostname, port); ... ) {
+            while (true) {
+                ...
+            }
+        }
+    }
+}</pre>
+    </div>
+    <div class="bloc apres">
+        <strong>Apres</strong>
+        <pre>public class ClientConsole {
+    public static void main(String[] args) {
+        ConsoleApp.main(args);
+    }
+}</pre>
+    </div>
+    <p><strong>Changement :</strong> l'ancien fichier unique n'est plus responsable de toute la logique.</p>
+
+    <h3>3.2 Nouvelle classe ConsoleApp</h3>
+    <div class="bloc apres">
+        <strong>Apres</strong>
+        <pre>public final class ConsoleApp {
+    public static void main(String[] args) {
+        String hote = args[0];
+        int port = Integer.parseInt(args[1]);
+        try (StudentDirectoryClient client = new StudentDirectoryClient(); Scanner scanner = new Scanner(System.in)) {
+            client.connecter(hote, port);
+            new ConsoleController(client, scanner).executer();
+        }
+    }
+}</pre>
+    </div>
+    <p><strong>Changement :</strong> le point d'entree devient propre et delegue.</p>
+
+    <h3>3.3 Nouvelle classe ConsoleController</h3>
+    <div class="bloc apres">
+        <strong>Apres</strong>
+        <pre>public void executer() throws IOException {
+    String groupeCourant = null;
+    while (true) {
+        ...
+        List&lt;Student&gt; etudiants = client.recupererGroupe(groupeCourant);
+        afficherEtudiants(groupeCourant, etudiants);
+        groupeCourant = gererBoucleAppel(groupeCourant, etudiants);
+    }
+}</pre>
+    </div>
+    <p><strong>Changement :</strong> toute la logique CLI est maintenant isolee dans une classe dediee.</p>
+
+    <h2>4. Code Java partage</h2>
+
+    <h3>4.1 Nouveau client reseau partage</h3>
+    <div class="bloc avant">
+        <strong>Avant</strong>
+        <pre>Le code reseau etait duplique implicitement dans le client console.
+Il n'existait pas de classe partagee entre CLI et Android.</pre>
+    </div>
+    <div class="bloc apres">
+        <strong>Apres</strong>
+        <pre>public synchronized void connecter(String hote, int port) throws IOException
+public synchronized List&lt;Student&gt; recupererGroupe(String groupe) throws IOException
+public synchronized void marquerAppel(String groupe, String idEtudiant, AttendanceStatus statut) throws IOException
+public synchronized void close() throws IOException</pre>
+    </div>
+    <p><strong>Changement :</strong> le reseau est centralise dans <code>StudentDirectoryClient</code>.</p>
+
+    <h3>4.2 Modele etudiant</h3>
+    <div class="bloc avant">
+        <strong>Avant</strong>
+        <pre>Pas de vrai objet Etudiant partage entre les clients.</pre>
+    </div>
+    <div class="bloc apres">
+        <strong>Apres</strong>
+        <pre>public final class Student {
+    private final String id;
+    private final String prenom;
+    private final String nom;
+    private final AttendanceStatus statut;
+    public Student avecStatut(AttendanceStatus statutSuivant) { ... }
+}</pre>
+    </div>
+
+    <h2>5. Application Android</h2>
+
+    <h3>5.1 Avant</h3>
+    <div class="bloc avant">
+        <pre>Aucune application Android n'existait dans le dossier au depart.</pre>
+    </div>
+
+    <h3>5.2 Apres : MainActivity.java</h3>
+    <div class="bloc apres">
+        <pre>private void connecter(View vue)
+private void chargerGroupe(View vue)
+private void deconnecter(View vue)
+private void mettreAJourAppel(View vue, AttendanceStatus statut)
+private void remplacerEtudiantSelectionne(AttendanceStatus statut)
+private void surSelectionEtudiant(...)
+private void effacerSelection()
+private void mettreAJourEtatConnexion(boolean connecte)</pre>
+    </div>
+    <p><strong>Changement :</strong> ajout complet de l'interface Android pour faire le meme travail que le CLI.</p>
+
+    <h3>5.3 Avant / apres sur le style de code Android</h3>
+    <div class="bloc avant">
+        <strong>Avant demande utilisateur</strong>
+        <pre>Le code Android ne devait pas utiliser de lambda ni de classe anonyme.</pre>
+    </div>
+    <div class="bloc apres">
+        <strong>Apres</strong>
+        <pre>private final EcouteurClicConnexion ecouteurClicConnexion = new EcouteurClicConnexion();
+private final EcouteurClicChargementGroupe ecouteurClicChargementGroupe = new EcouteurClicChargementGroupe();
+private final EcouteurSelectionEtudiant ecouteurSelectionEtudiant = new EcouteurSelectionEtudiant();
+
+private final class EcouteurClicConnexion implements View.OnClickListener { ... }
+private final class TacheConnexion implements Runnable { ... }
+private final class TacheUiConnexionReussie implements Runnable { ... }</pre>
+    </div>
+    <p><strong>Changement :</strong> utilisation exclusive de classes internes nommees.</p>
+
+    <h2>6. Renommage anglais vers francais</h2>
+    <table>
+        <tr>
+            <th>Avant</th>
+            <th>Apres</th>
+        </tr>
+        <tr><td><code>connect</code></td><td><code>connecter</code></td></tr>
+        <tr><td><code>fetchGroup</code></td><td><code>recupererGroupe</code></td></tr>
+        <tr><td><code>markAttendance</code></td><td><code>marquerAppel</code></td></tr>
+        <tr><td><code>getStatus</code></td><td><code>obtenir_statut</code></td></tr>
+        <tr><td><code>setStatus</code></td><td><code>definir_statut</code></td></tr>
+        <tr><td><code>processClient</code> / <code>doprocessing</code></td><td><code>traiter_client</code></td></tr>
+        <tr><td><code>currentGroup</code></td><td><code>groupeCourant</code></td></tr>
+        <tr><td><code>selectedStudent</code></td><td><code>etudiantSelectionne</code></td></tr>
+        <tr><td><code>students</code></td><td><code>etudiants</code></td></tr>
+        <tr><td><code>adapter</code></td><td><code>adaptateur</code></td></tr>
+    </table>
+
+    <h2>7. Conclusion</h2>
+    <div class="bloc">
+        <p>Le plus gros avant/apres se situe sur trois axes :</p>
+        <ul>
+            <li>passage d'un prototype socket simple a un vrai protocole persistant</li>
+            <li>separation du client Java en plusieurs classes reutilisables</li>
+            <li>ajout d'une application Android partageant exactement le meme coeur reseau</li>
+        </ul>
+    </div>
+</body>
+</html>

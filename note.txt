@@ -1,0 +1,8 @@
+#
+A faire 
+- remplacer le code du client java faire en sorte d'avoir des classe bien séparer 
+- refaire le principe du client / serveur ne pas avoir de fermeutre de scoket le garder ouvert et le fermer une fois que tout est finie
+- mettre le port en parse du client C pas de hardocage
+- refaire le client app et cli les deux doivent partager le mếme code 
+
+# faire a appel present absent qu on envoie au client 
